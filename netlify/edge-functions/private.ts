@@ -12,6 +12,7 @@
 //   WHOP_JOIN_URL                        where non-members are sent to buy (your Whop page)
 //   SESSION_SECRET                       long random string, signs the session cookie
 //   INTERNAL_TOKEN                       long random string, lets the alert function fetch scan.json
+//   AUTH_MODE                            set to "off" to disable the gate (public site); unset = Whop on
 //   SITE_URL                             optional, e.g. https://dash.example.com (else the request origin)
 import type { Config, Context } from "https://edge.netlify.com";
 
@@ -155,6 +156,15 @@ async function callback(req: Request): Promise<Response> {
 }
 
 export default async (req: Request, context: Context) => {
+  // AUTH_MODE=off turns the gate off (site is public, no sign-in). Anything else, including unset,
+  // keeps Whop sign-in on. Remove the variable and redeploy to lock the site again.
+  if ((env("AUTH_MODE") || "").trim().toLowerCase() === "off") {
+    const res = await context.next();
+    const out = new Response(res.body, res);
+    out.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return out;
+  }
+
   const missing = ["WHOP_CLIENT_ID", "WHOP_CLIENT_SECRET", "WHOP_API_KEY", "WHOP_PRODUCT_IDS", "SESSION_SECRET", "INTERNAL_TOKEN"].filter(n => !env(n));
   if (missing.length) return new Response(`Locked. Set ${missing.join(", ")} in Netlify, then redeploy.`, { status: 503 });
 
